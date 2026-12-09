@@ -2,3 +2,6 @@
 name = "aoc2026"
 version = "0.1.0"
 edition = "2021"
+
+[dependencies]
+good_lp = { version = "1.16", features = ["microlp"], default-features = false }
