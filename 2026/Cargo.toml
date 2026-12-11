@@ -5,3 +5,4 @@ edition = "2021"
 
 [dependencies]
 good_lp = { version = "1.16", features = ["microlp"], default-features = false }
+z3 = "0.25"
