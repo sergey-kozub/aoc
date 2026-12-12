@@ -1,4 +1,4 @@
-use std::collections::{HashSet, VecDeque};
+use std::collections::{BinaryHeap, HashMap, VecDeque};
 use std::fmt;
 
 type Coord = (usize, usize);
@@ -68,20 +68,22 @@ impl Grid {
         }
     }
 
-    fn solve(&self) -> Option<usize> {
-        let mut visited = HashSet::from([self.robot]);
-        let mut worklist = VecDeque::from([(self.robot, 0)]);
-        while let Some(((x, y), step)) = worklist.pop_front() {
-            if (x, y) == self.shelter {
-                return Some(step);
-            }
-            for (nx, ny) in [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)] {
-                if self.cells[ny][nx] == Cell::Space && visited.insert((nx, ny)) {
-                    worklist.push_back(((nx, ny), step + 1));
+    fn get_distances(&self) -> HashMap<Coord, usize> {
+        let mut result = HashMap::from([(self.shelter, 0)]);
+        let mut worklist = VecDeque::from([self.shelter]);
+        while let Some((x, y)) = worklist.pop_front() {
+            for key in [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)] {
+                if self.cells[key.1][key.0] == Cell::Space && !result.contains_key(&key) {
+                    result.insert(key, result.get(&(x, y)).unwrap() + 1);
+                    worklist.push_back(key);
                 }
             }
         }
-        None
+        result
+    }
+
+    fn solve(&self) -> Option<usize> {
+        self.get_distances().get(&self.robot).copied()
     }
 }
 
@@ -133,12 +135,23 @@ impl Problem {
         let start = PackedCoord::from(bits, &grids.iter().map(|g| g.robot).collect());
         let end = PackedCoord::from(bits, &grids.iter().map(|g| g.shelter).collect());
 
-        let mut visited = HashSet::from([start]);
-        let mut worklist = VecDeque::from([(start, 0)]);
-        while let Some((pack, step)) = worklist.pop_front() {
+        let distances = grids.iter().map(|g| g.get_distances()).collect::<Vec<_>>();
+        let calc_dist = |pack: PackedCoord| {
+            let mut dmax = 0;
+            for idx in 0..grids.len() {
+                let (x, y) = pack.get(bits, idx as u32);
+                let dist = *distances[idx].get(&(x, y)).unwrap();
+                dmax = dmax.max(dist);
+            }
+            dmax as isize
+        };
+
+        let mut visited = HashMap::from([(start, 0)]);
+        let mut worklist = BinaryHeap::from([(0, 0_isize, start.0)]);
+        while let Some((_, step, pack)) = worklist.pop() {
+            let (step, pack) = (-step, PackedCoord(pack));
             if pack == end {
-                println!("steps: {step}");
-                return Some(step);
+                return Some(step as usize);
             }
             for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
                 let mut pos = PackedCoord(0);
@@ -151,9 +164,10 @@ impl Problem {
                     }
                     pos.set(bits, idx as u32, (x, y));
                 }
-                if !visited.contains(&pos) {
-                    visited.insert(pos);
-                    worklist.push_back((pos, step + 1));
+                if visited.get(&pos).is_none_or(|&v| step + 1 < v) {
+                    let (d, s) = (calc_dist(pos), step + 1);
+                    worklist.push((-(d + s), -s, pos.0));
+                    visited.insert(pos, s);
                 }
             }
         }
@@ -195,9 +209,6 @@ impl fmt::Display for Problem {
 pub fn run(content: &str) {
     let problems = Problem::parse_all(content);
     let small = problems.iter().map(|p| p.solve()).product::<usize>();
-    let large = problems
-        .iter()
-        .filter_map(|p| p.solve_hard())
-        .product::<usize>();
+    let large = problems.iter().filter_map(|p| p.solve_hard()).product::<usize>();
     println!("{small} {large}");
 }
